@@ -270,7 +270,7 @@ input[type=file]{display:none}
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lock(); });
 
   /* Google Fotos (Picker API) */
-  const CLIENT_ID = '109346122579-6m1ouncnjfilebm4m5pq06psddj377oq.apps.googleusercontent.com'; // <- pega aquí tu Client ID
+ const CLIENT_ID = '109346122579-6m1ouncnjfilebm4m5pq06psddj377oq.apps.googleusercontent.com';
   const SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly';
   const API = 'https://photospicker.googleapis.com/v1';
   let gTok = null, gExp = 0, gAbort = false;
