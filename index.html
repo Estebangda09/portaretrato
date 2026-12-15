@@ -8,11 +8,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@200;400;500&display=swap" rel="stylesheet">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js"></script>
 <style>
 :root{--ink:#1b1917;--paper:#f6f1ea;--glass:rgba(27,25,23,.86);--line:rgba(246,241,234,.22);--accent:#e8b86b;--m:clamp(1.25rem,4vw,3rem);color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:var(--ink);color:var(--paper);font-family:'Jost',system-ui,-apple-system,'Segoe UI',sans-serif;overflow:hidden}
 body.idle{cursor:none}
+html,body{touch-action:manipulation}
 #stage{position:fixed;inset:0;background:var(--ink)}
 .layer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.6s ease;transform-origin:var(--ox,50%) var(--oy,50%)}
 .layer.on{opacity:1}
@@ -55,6 +57,13 @@ label.chk{display:flex;align-items:center;gap:.5rem;font-size:.95rem}
 input[type=file]{display:none}
 input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:.5rem;padding:.45rem .5rem;width:100%}
 #wx{font-weight:400;font-size:clamp(1rem,2.2vw,1.35rem);margin-top:.3em}
+#info{position:fixed;z-index:2;pointer-events:none;padding:var(--m);max-width:min(50vw,34rem);font-size:clamp(.95rem,2vw,1.2rem);line-height:1.35;text-shadow:0 0 24px rgba(0,0,0,.7),0 1px 3px rgba(0,0,0,.6)}
+#info[hidden]{display:none}
+#info.bl{left:env(safe-area-inset-left,0px);bottom:env(safe-area-inset-bottom,0px)}
+#info.br{right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);text-align:right}
+#info.tl{left:env(safe-area-inset-left,0px);top:env(safe-area-inset-top,0px)}
+#info.tr{right:env(safe-area-inset-right,0px);top:env(safe-area-inset-top,0px);text-align:right}
+#info.bc{left:50%;bottom:env(safe-area-inset-bottom,0px);transform:translateX(-50%);text-align:center;max-width:90vw}
 #msg{position:fixed;z-index:5;top:calc(1rem + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(34rem,calc(100% - 2rem));background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:1rem;padding:.8rem 1rem;display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
 #msg[hidden]{display:none}
 #msg a{color:var(--accent)}
@@ -68,6 +77,7 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
 </div>
 
 <div id="clock" class="bl"><div id="time">--:--</div><div id="date"></div><div id="wx" hidden></div></div>
+<div id="info" class="br" hidden></div>
 
 <div id="empty">
   <h1>Tu portarretrato</h1>
@@ -77,16 +87,17 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
     <button id="e-files">Elegir fotos</button>
     <button id="e-dir">Elegir carpeta</button>
   </div>
-  <p class="tip">Conecta tu cuenta y elige un álbum o fotos en Google Fotos. También puedes usar fotos de este dispositivo o arrastrarlas hasta aquí.</p>
+  <p class="tip">Conecta tu cuenta y elige un álbum o fotos en Google Fotos. También puedes usar fotos de este dispositivo o arrastrarlas hasta aquí. Para abrir la configuración, toca la pantalla 5 veces seguidas.</p>
 </div>
 
-<div id="panel" class="open" role="region" aria-label="Controles">
+<div id="panel" role="region" aria-label="Controles">
   <div class="row" style="justify-content:flex-start">
     <button id="prev">Anterior</button>
     <button id="pause">Pausar</button>
     <button id="next">Siguiente</button>
     <button id="fs">Pantalla completa</button>
     <span id="count"></span>
+    <button class="primary" id="save" style="margin-left:auto">Guardar</button>
   </div>
   <div class="grid">
     <label>Cambiar foto cada
@@ -116,6 +127,7 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
     <div class="row">
       <label class="chk"><input type="checkbox" id="clock-on"> Mostrar reloj</label>
       <label class="chk"><input type="checkbox" id="zoom"> Zoom lento</label>
+      <label class="chk"><input type="checkbox" id="info-on"> Fecha y lugar de la foto</label>
     </div>
     <div class="row">
       <button id="gp">Google Fotos</button>
@@ -135,7 +147,7 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
 (() => {
   const $ = s => document.querySelector(s);
   const KEY = 'portarretrato:v1';
-  const S = { sec: 15, zoom: true, clock: true, h12: false, pos: 'bl', fit: 'cover', wx: true, unit: 'c', loc: null };
+  const S = { sec: 15, zoom: true, clock: true, h12: false, pos: 'bl', fit: 'cover', wx: true, unit: 'c', loc: null, info: true };
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
@@ -164,7 +176,7 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
     const t = ++tok;
     const next = layers[1 - cur], prev = layers[cur];
     if (next.dataset.u) URL.revokeObjectURL(next.dataset.u);
-    const url = URL.createObjectURL(photos[order[pos]]);
+    const url = URL.createObjectURL(photos[order[pos]].b);
     next.dataset.u = url;
     next.src = url;
     try { await next.decode(); } catch (e) {
@@ -182,6 +194,7 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
     setTimeout(() => { if (!prev.classList.contains('on')) prev.classList.remove('zoom'); }, 1800);
     cur = 1 - cur;
     schedule();
+    showInfo();
   }
 
   function step(d) {
@@ -193,7 +206,7 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
   }
 
   async function addFiles(list) {
-    const files = [...list].filter(f => f.type && f.type.startsWith('image/'));
+    const files = [...list].map(f => f instanceof Blob ? { b: f } : f).filter(r => r.b && r.b.type && r.b.type.startsWith('image/'));
     if (!files.length) return;
     const first = photos.length === 0;
     const here = first ? null : order[pos];
@@ -220,13 +233,16 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
     stage.classList.toggle('contain', S.fit === 'contain');
     document.documentElement.style.setProperty('--dur', (S.sec + 2) + 's');
     clockEl.className = S.pos; clockEl.hidden = !S.clock;
+    $('#info').className = { bl: 'br', br: 'bl', tl: 'tr', tr: 'tl', c: 'bc' }[S.pos] || 'br';
+    $('#info-on').checked = S.info;
     tick();
   }
-  const bind = (id, k, conv = v => v) => { const el = $(id); el.onchange = () => { S[k] = el.type === 'checkbox' ? el.checked : conv(el.value); save(); apply(); if (k === 'sec') schedule(); if (k === 'unit' || k === 'wx') loadWx(); }; };
-  bind('#sec', 'sec', Number); bind('#h12', 'h12', v => v === '12'); bind('#pos', 'pos'); bind('#fit', 'fit'); bind('#zoom', 'zoom'); bind('#clock-on', 'clock'); bind('#unit', 'unit'); bind('#wx-on', 'wx');
+  const bind = (id, k, conv = v => v) => { const el = $(id); el.onchange = () => { S[k] = el.type === 'checkbox' ? el.checked : conv(el.value); save(); apply(); if (k === 'sec') schedule(); if (k === 'unit' || k === 'wx') loadWx(); if (k === 'info') showInfo(); }; };
+  bind('#sec', 'sec', Number); bind('#h12', 'h12', v => v === '12'); bind('#pos', 'pos'); bind('#fit', 'fit'); bind('#zoom', 'zoom'); bind('#clock-on', 'clock'); bind('#unit', 'unit'); bind('#wx-on', 'wx'); bind('#info-on', 'info');
 
   function refresh() {
     $('#empty').hidden = photos.length > 0;
+    if (!photos.length) $('#info').hidden = true;
     $('#count').textContent = photos.length === 1 ? '1 foto' : photos.length + ' fotos';
   }
 
@@ -239,8 +255,7 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
   $('#next').onclick = () => step(1);
   const setPause = p => { paused = p; $('#pause').textContent = p ? 'Reanudar' : 'Pausar'; schedule(); };
   $('#pause').onclick = () => setPause(!paused);
-  const fs = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {} };
-  $('#fs').onclick = fs;
+  $('#fs').onclick = () => enterKiosk();
 
   let armed = null;
   $('#clear').onclick = async e => {
@@ -257,27 +272,53 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('drop', e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
   addEventListener('keydown', e => {
-    ui();
+    if (e.key === 'Escape') closePanel();
     if (e.target.closest('input[type=text],select')) return;
     if (e.target.closest('button,input') && e.key === ' ') return;
     if (e.key === ' ') { e.preventDefault(); setPause(!paused); }
     else if (e.key === 'ArrowRight') step(1);
     else if (e.key === 'ArrowLeft') step(-1);
-    else if (e.key.toLowerCase() === 'f') fs();
+    else if (e.key.toLowerCase() === 'f') enterKiosk();
   });
 
-  /* El panel aparece al mover el mouse o tocar, y se oculta solo */
-  let hideT;
-  function ui() {
+  /* El panel de configuración se abre tocando 5 veces seguidas */
+  let taps = 0, lastTap = 0, cursorT;
+  let kiosk = false, resumeFs = false;
+  const openPanel = () => {
+    resumeFs = kiosk || !!document.fullscreenElement;
+    kiosk = false;
+    try { if (document.fullscreenElement) document.exitFullscreen(); if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock(); } catch (e) {}
     panel.classList.add('open'); document.body.classList.remove('idle');
-    clearTimeout(hideT);
-    hideT = setTimeout(function away() {
-      if (panel.matches(':hover,:focus-within')) { hideT = setTimeout(away, 3000); return; }
-      panel.classList.remove('open'); document.body.classList.add('idle');
-    }, 4000);
+  };
+  function enterKiosk() {
+    kiosk = true; resumeFs = false;
+    panel.classList.remove('open'); document.body.classList.add('idle');
+    try {
+      document.documentElement.requestFullscreen()
+        .then(() => navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock(['Escape']))
+        .catch(() => {});
+    } catch (e) {}
   }
-  addEventListener('pointermove', ui);
-  addEventListener('pointerdown', () => { ui(); lock(); });
+  addEventListener('beforeunload', e => { if (kiosk) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('pointerup', e => {
+    if (kiosk && !document.fullscreenElement && !panel.classList.contains('open') && !e.target.closest('#panel,button,a,input,select,label')) enterKiosk();
+  });
+  const closePanel = () => { panel.classList.remove('open'); document.body.classList.add('idle'); };
+  addEventListener('pointerdown', e => {
+    lock();
+    if (panel.classList.contains('open') || e.target.closest('#panel,button,a,input,select,label')) return;
+    const now = Date.now();
+    taps = now - lastTap < 1200 ? taps + 1 : 1;
+    lastTap = now;
+    if (taps >= 5) { taps = 0; openPanel(); }
+  });
+  addEventListener('pointermove', () => {
+    if (panel.classList.contains('open')) return;
+    document.body.classList.remove('idle');
+    clearTimeout(cursorT);
+    cursorT = setTimeout(() => document.body.classList.add('idle'), 3000);
+  });
+  $('#save').onclick = () => { save(); closePanel(); if (resumeFs) enterKiosk(); };
 
   /* Mantener la pantalla encendida */
   async function lock() { try { await navigator.wakeLock.request('screen'); } catch (e) {} }
@@ -337,7 +378,7 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
       await Promise.all(Array.from({ length: 4 }, async () => {
         while (queue.length && !gAbort) {
           const it = queue.shift();
-          try { const res = await gfetch(it.mediaFile.baseUrl + '=w2560-h1600'); if (res.ok) blobs.push(await res.blob()); } catch (e) {}
+          try { const res = await gfetch(it.mediaFile.baseUrl + '=w2560-h1600'); if (res.ok) blobs.push({ b: await res.blob(), t: Date.parse(it.createTime) || undefined }); } catch (e) {}
           msg('Descargando fotos… ' + (++n) + ' de ' + items.length);
         }
       }));
@@ -349,6 +390,43 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
   }
   $('#e-gp').onclick = $('#gp').onclick = fromGoogle;
   $('#gcancel').onclick = () => { gAbort = true; msg(''); };
+
+  /* Fecha y lugar de la foto (EXIF) */
+  const placeCache = new Map();
+  let infoTok = 0;
+  async function readMeta(r) {
+    if (r.x) return r;
+    r.x = true;
+    try {
+      if (window.exifr) {
+        if (r.t == null) { const d = await exifr.parse(r.b, ['DateTimeOriginal', 'CreateDate']); const dt = d && (d.DateTimeOriginal || d.CreateDate); if (dt) r.t = +dt; }
+        if (r.la == null) { const g = await exifr.gps(r.b); if (g && isFinite(g.latitude) && isFinite(g.longitude)) { r.la = g.latitude; r.lo = g.longitude; } }
+      }
+    } catch (e) {}
+    return r;
+  }
+  async function placeName(la, lo) {
+    const k = la.toFixed(2) + ',' + lo.toFixed(2);
+    if (placeCache.has(k)) return placeCache.get(k);
+    let p = '';
+    try {
+      const j = await (await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + la + '&longitude=' + lo + '&localityLanguage=es')).json();
+      p = [j.city || j.locality, j.principalSubdivision, j.countryName].filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
+    } catch (e) {}
+    if (p) placeCache.set(k, p);
+    return p;
+  }
+  async function showInfo() {
+    const el = $('#info'), r = photos[order[pos]], t = ++infoTok;
+    if (!S.info || !r) { el.hidden = true; return; }
+    await readMeta(r);
+    const parts = [];
+    if (r.t) parts.push(new Date(r.t).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }));
+    if (r.la != null) { const p = await placeName(r.la, r.lo); if (p) parts.push(p); }
+    if (t !== infoTok) return;
+    el.textContent = parts.join(' · ');
+    el.hidden = !parts.length;
+  }
 
   /* Clima (Open-Meteo, sin clave) */
   const wmo = (c, day) => {
@@ -402,10 +480,10 @@ input[type=text]{font:inherit;color:var(--paper);background:rgba(255,255,255,.06
   apply();
   setInterval(tick, 1000);
   loadWx(); setInterval(loadWx, 15 * 60 * 1000);
-  ui();
+  closePanel();
   (async () => {
     db = await idb();
-    photos = await dbAll();
+    photos = (await dbAll()).map(f => f instanceof Blob ? { b: f } : f);
     refresh();
     if (photos.length) { rebuild(); show(); }
   })();
